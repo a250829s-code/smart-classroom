@@ -708,6 +708,57 @@ function kbLogSlots(type, date, port, vehicle, slots, name){
 }
 
 
+
+// ----- Theme / language -----
+const KB_TRANSLATIONS = {
+  en: {
+    title:"Electric Kick Scooter Reservations", portDateTime:"Port, Date, Time Slot", port:"Port", date:"Date",
+    instructions:"The vehicles (KB-01–03) are available at all ports. Each slot is 15 minutes.<br>Tap an available slot to select it (you can reserve up to two consecutive slots).<br>Swipe left or right to view time slots that are currently hidden.",
+    available:"Available", selected:"Selected", myReservations:"My Reservations", reserved:"Reserved", interval:"Interval (Cannot be selected)",
+    details:"Reservation Details", adminMode:"Administrator", name:"Name (nickname acceptable)",
+    completeHint:"Complete: Please press “Complete” when you are finished using the item (to record its return).",
+    precautions:"Precautions Before Use<br>Must be 16 years of age or older.<br>Please wear a helmet.<br>Please follow the rules for riding on sidewalks and within the premises.<br>Never ride while under the influence of alcohol.",
+    return:"Return to System List", token:"Token of the Week", selectFrame:"Select a frame", reserve:"Reserve", complete:"Complete", admin:"Administrator"
+  }
+};
+window.kbToggleTheme = function(){
+  const dark = document.body.classList.toggle("kb-dark");
+  localStorage.setItem("kbTheme", dark ? "dark" : "light");
+};
+window.kbToggleLanguage = function(){
+  kbLanguage = kbLanguage === "ja" ? "en" : "ja";
+  localStorage.setItem("kbLanguage", kbLanguage);
+  kbApplyLanguage(); kbRender(); kbRenderTokens();
+};
+function kbApplyLanguage(){
+  const dict = KB_TRANSLATIONS[kbLanguage];
+  document.querySelectorAll("#kickboardPage [data-i18n]").forEach(el => { if(!el.dataset.jaText) el.dataset.jaText = el.innerHTML; });
+  document.documentElement.lang = kbLanguage;
+  document.querySelectorAll("#kickboardPage [data-i18n]").forEach(el => {
+    const key = el.dataset.i18n;
+    if(kbLanguage === "en" && dict[key]) el.innerHTML = dict[key];
+    else if(kbLanguage === "ja") {
+      const original = el.dataset.jaText;
+      if(original) el.innerHTML = original;
+    }
+  });
+  const nameInput = document.getElementById("kbName");
+  if(nameInput) nameInput.placeholder = kbLanguage === "en" ? "Example:Yamada" : "例：山田";
+  const portSelect = document.getElementById("kbPort");
+  if(portSelect) Array.from(portSelect.options).forEach(option => {
+    const enPorts = {"正門前":"Main Gate", "図書館前":"Library", "3号館前":"Building 3"};
+    option.textContent = kbLanguage === "en" ? (enPorts[option.value] || option.value) : option.value;
+  });
+  const instructions = document.querySelector('#kickboardPage [data-i18n="instructions"]');
+  if(instructions && kbIsAdmin()) instructions.innerHTML = kbLanguage === "en"
+    ? "The vehicles (KB-01–03) are available at all ports. Each slot is 15 minutes.<br>Tap available slots to select them (unlimited consecutive reservations in administrator mode).<br>Swipe left or right to view time slots that are currently hidden."
+    : "車両(KB-01〜03)は全ポート共通です。1マス15分。<br>空き枠をタップして選択（管理者モードでは連続予約数の制限なし）<br>左右にスワイプすると、見えていない時間帯も表示されます";
+  const reserve = document.querySelector('#kickboardPage .submit-btn:not(.kb-done-btn)');
+  const complete = document.querySelector('#kickboardPage .kb-done-btn');
+  if(reserve) reserve.textContent = kbLanguage === "en" ? "Reserve" : "予約する";
+  if(complete) complete.textContent = kbLanguage === "en" ? "Complete" : "完了";
+}
+
 // ===== 電動キックボード予約 =====
 // 車両は全ポート共通の3台。同じ車両は、日付・時間が同じなら別ポートでも予約できない
 const KB_PORTS = ["正門前", "図書館前", "3号館前"];
@@ -717,7 +768,7 @@ const KB_SLOT_MIN = 15;                       // 1マスの長さ（分）
 const KB_START_SLOT = 9 * 60 / KB_SLOT_MIN;   // 9:00 → 36
 const KB_END_SLOT = 18 * 60 / KB_SLOT_MIN;    // 18:00 → 72（この枠は含まない）
 const KB_MAX_SLOTS = 4;                       // 1回の予約で選べる最大マス数
-const KB_MAX_CONSECUTIVE_SLOTS = 2;            // 連続予約は最大2コマ
+const KB_MAX_CONSECUTIVE_SLOTS = 2;            // 一般利用者の連続予約上限
 const KB_WEEKLY_TOKENS = 10;                  // 1週間のトークン数（1マス＝1トークン）
 const KB_USER_MAX_DAYS = 2;                   // 一般利用者が予約できる先の日数（今日＋2日後まで）
 const KB_ADMIN_PASSWORD = "250829";           // 管理者パスワード（教員用と同じ）
@@ -730,6 +781,8 @@ let kbSelected = { vehicle: null, slots: [] };
 let kbNeedScroll = false;
 let unsubscribeKb = null;
 let kbCancellationUsage = null;
+let kbPreviousCancellationUsage = null;
+let kbLanguage = localStorage.getItem("kbLanguage") || "ja";
 
 function kbPad(n){
   return String(n).padStart(2, "0");
@@ -781,6 +834,7 @@ function kbApplyDateLimit(){
 
 function kbRenderAdmin(){
   const row = document.getElementById("kbAdminRow");
+  document.getElementById("kbTokens").style.display = kbIsAdmin() ? "none" : "block";
 
   if(!row){
     return;
@@ -788,11 +842,11 @@ function kbRenderAdmin(){
 
   if(kbIsAdmin()){
     row.innerHTML = `
-      <span class="kb-admin-on">🔑 管理者モード（日付の制限なし）</span>
+      <span class="kb-admin-on" data-i18n="adminMode">管理者モード（日付の制限なし）</span>
       <button class="kb-admin-btn" onclick="kbAdminLogout()">解除</button>
     `;
   }else{
-    row.innerHTML = `<button class="kb-admin-btn" onclick="kbAdminLogin()">🔑 管理者</button>`;
+    row.innerHTML = `<button class="kb-admin-btn" onclick="kbAdminLogin()">${kbLanguage === "en" ? "Administrator" : "管理者"}</button>`;
   }
 }
 
@@ -939,14 +993,15 @@ function kbConsecutiveRunTooLong(slots){
 async function kbLoadCancellationUsage(){
   try{
     const weekKey = kbWeekKey();
-    const snap = await getDoc(doc(db, "kickboardReservations", kbCancellationDocId(weekKey)));
-    kbCancellationUsage = snap.exists()
-      ? { weekKey, ...snap.data() }
-      : { weekKey, cancellationCount: 0, retainedTokens: 0, penaltyTokens: 0 };
+    const currentSnap = await getDoc(doc(db, "kickboardReservations", kbCancellationDocId(weekKey)));
+    kbCancellationUsage = currentSnap.exists() ? { weekKey, ...currentSnap.data() } : { weekKey, cancellationCount: 0, retainedTokens: 0, penaltyTokens: 0 };
+    const previousDate = kbWeekStart();
+    previousDate.setDate(previousDate.getDate() - 7);
+    const previousKey = kbWeekKey(previousDate);
+    const previousSnap = await getDoc(doc(db, "kickboardReservations", kbCancellationDocId(previousKey)));
+    kbPreviousCancellationUsage = previousSnap.exists() ? previousSnap.data() : { penaltyTokens: 0 };
     kbRenderTokens();
-  }catch(error){
-    console.error("キャンセル履歴の読み込みに失敗しました", error);
-  }
+  }catch(error){ console.error("キャンセル履歴の読み込みに失敗しました", error); }
 }
 
 function kbUsedTokens(){
@@ -964,8 +1019,7 @@ function kbUsedTokens(){
   });
 
   if(kbCancellationUsage && kbCancellationUsage.weekKey === kbWeekKey(start)){
-    count += Number(kbCancellationUsage.retainedTokens || 0)
-           + Number(kbCancellationUsage.penaltyTokens || 0);
+    count += Number(kbCancellationUsage.retainedTokens || 0);
   }
   return count;
 }
@@ -984,14 +1038,20 @@ function kbRenderTokens(){
     return;
   }
 
-  const left = Math.max(0, KB_WEEKLY_TOKENS - kbUsedTokens());
+  const weeklyAllowance = Math.max(0, KB_WEEKLY_TOKENS - Number((kbPreviousCancellationUsage || {}).penaltyTokens || 0));
+  const left = Math.max(0, weeklyAllowance - kbUsedTokens());
 
   box.classList.toggle("empty", left === 0);
 
-  box.innerHTML = `
-    🎫 今週のトークン <strong>${left}</strong> / ${KB_WEEKLY_TOKENS}
+  box.innerHTML = kbLanguage === "en" ? `
+    Token of the Week <strong>${left}</strong> / ${weeklyAllowance}
+    <div class="small">You use 1 token per square (15 minutes). Next reset: ${kbNextReset()}</div>
+    <div class="small">Cancellation: Refunds are available for up to one cancellation per week. No refunds will be issued for the second and subsequent cancellations.</div>
+    <div class="small">If you do not cancel at least 30 minutes before your scheduled time, it will be treated as a last-minute cancellation, and a cancellation fee will be deducted from the tokens that will be restored the following week. The cancellation fee is equal to the number of canceled sessions multiplied by 2 tokens.</div>
+  ` : `
+    今週のトークン <strong>${left}</strong> / ${weeklyAllowance}
     <div class="small">1マス(15分)につき1トークン消費。次回復：${kbNextReset()}</div>
-    <div class="small">キャンセル：毎週1回までなら返却。2回目以降は返却なし。予約した時間の30分前までにキャンセルしなかった場合、直前キャンセルとなりペナルティが発生し、次週にトークンが復活しなくなる。</div>
+    <div class="small">キャンセル：毎週1回までなら返却。2回目以降は返却なし。予約した時間の30分前までにキャンセルしなかった場合、直前キャンセル扱いとなり、違約金として次週に復活するトークンから差し引かれます。違約金はキャンセルしたコマ数×2トークンとなります。</div>
   `;
 }
 
@@ -1073,7 +1133,7 @@ function kbRender(){
   html += `</tr></thead><tbody>`;
 
   KB_VEHICLES.forEach(vehicle => {
-    html += `<tr><th class="kb-veh">🛴 ${vehicle}</th>`;
+    html += `<tr><th class="kb-veh">${vehicle}</th>`;
 
     for(let s = KB_START_SLOT; s < KB_END_SLOT; s++){
       const r = reserved[vehicle + "|" + s];
@@ -1085,7 +1145,7 @@ function kbRender(){
       if(r){
         if(r.userId === userId){
           cls = "mine";
-          text = "予約中";
+          text = kbLanguage === "en" ? "My Reservation" : "予約中";
         }else{
           cls = "taken";
           text = "×";
@@ -1095,10 +1155,10 @@ function kbRender(){
         text = "－";
       }else if(isSelected){
         cls = "selected";
-        text = "選択";
+        text = kbLanguage === "en" ? "Selected" : "選択";
       }else if(kbNextToReserved(date, vehicle, s) || kbNextToSelected(vehicle, s)){
         cls = "buffer";
-        text = "間隔";
+        text = kbLanguage === "en" ? "Interval" : "間隔";
       }
 
       const hb = (s % 4 === 0) ? ` class="hb"` : "";
@@ -1194,18 +1254,18 @@ window.kbCellClick = function(vehicle, slot){
   }
 
   const proposedSlots = base.concat([slot]).sort((a, b) => a - b);
-  if(kbConsecutiveRunTooLong(proposedSlots)){
+  if(!kbIsAdmin() && kbConsecutiveRunTooLong(proposedSlots)){
     showToast("⚠️ 連続予約は最大2コマまでです");
     return;
   }
 
-  if(base.length >= KB_MAX_SLOTS){
+  if(!kbIsAdmin() && base.length >= KB_MAX_SLOTS){
     showToast(`⚠️ 1回の予約は最大${KB_MAX_SLOTS}マスまでです`);
     return;
   }
 
   // 残りトークンを超えて選べない（1マス＝1トークン）
-  if(base.length + 1 > KB_WEEKLY_TOKENS - kbUsedTokens()){
+  if(!kbIsAdmin() && base.length + 1 > Math.max(0, KB_WEEKLY_TOKENS - Number((kbPreviousCancellationUsage || {}).penaltyTokens || 0) - kbUsedTokens())){
     showToast(`⚠️ トークンが足りません（残り${Math.max(0, KB_WEEKLY_TOKENS - kbUsedTokens())}）。${kbNextReset()}に復活します`);
     return;
   }
@@ -1224,18 +1284,18 @@ function kbRenderSummary(){
   const date = document.getElementById("kbDate").value;
 
   if(!kbSelected.vehicle || kbSelected.slots.length === 0){
-    box.textContent = "枠を選択してください";
+    box.textContent = kbLanguage === "en" ? "Select a frame" : "枠を選択してください";
     return;
   }
 
   const minutes = kbSelected.slots.length * KB_SLOT_MIN;
 
   box.innerHTML = `
-    📍 ${kbEsc(port)}<br>
-    🗓️ ${kbEsc(date)}<br>
-    🛴 ${kbEsc(kbSelected.vehicle)}<br>
-    ⏰ ${kbTimesText(kbSelected.slots)}（計${minutes}分）<br>
-    🎫 トークン${kbSelected.slots.length}つ消費
+    ${kbLanguage === "en" ? "Port" : "ポート"}: ${kbEsc(port)}<br>
+    ${kbLanguage === "en" ? "Date" : "日付"}: ${kbEsc(date)}<br>
+    ${kbEsc(kbSelected.vehicle)}<br>
+    ${kbTimesText(kbSelected.slots)} (${minutes} ${kbLanguage === "en" ? "minutes" : "分"})<br>
+    ${kbIsAdmin() ? "" : (kbLanguage === "en" ? `Token cost: ${kbSelected.slots.length}` : `トークン${kbSelected.slots.length}つ消費`)}
   `;
 }
 
@@ -1248,7 +1308,7 @@ function kbRenderMyList(){
     .sort((a, b) => kbSlotToDate(a.date, a.start) - kbSlotToDate(b.date, b.start));
 
   if(mine.length === 0){
-    list.innerHTML = `<div class="comment-empty">予約はありません</div>`;
+    list.innerHTML = `<div class="comment-empty">${kbLanguage === "en" ? "No reservation" : "予約はありません"}</div>`;
     return;
   }
 
@@ -1273,14 +1333,14 @@ function kbRenderMyList(){
     }
 
     if(!b.completed && !ended){
-      actions += `<button class="kb-cancel-btn" onclick="kbCancelBooking('${b.id}')">取り消す</button>`;
+      actions += `<button class="kb-cancel-btn" onclick="kbCancelBooking('${b.id}')">${kbLanguage === "en" ? "Cancel" : "取り消す"}</button>`;
     }
 
     return `
       <div class="comment-item">
         <strong>${kbEsc(b.date)}</strong>${badge}<br>
         ${kbTimesText(b.slots)}<br>
-        ${kbEsc(b.port)} ／ 🛴 ${kbEsc(b.vehicle)}
+        ${kbEsc(b.port)} / ${kbEsc(b.vehicle)}
         <div class="comment-meta">${kbEsc(b.name)}</div>
         <div class="kb-item-actions">${actions}</div>
       </div>
@@ -1312,8 +1372,9 @@ window.kbReserve = async function(){
 
   const used = kbUsedTokens();
   const need = kbSelected.slots.length;   // 1マス＝1トークン
+  const weeklyAllowance = Math.max(0, KB_WEEKLY_TOKENS - Number((kbPreviousCancellationUsage || {}).penaltyTokens || 0));
 
-  if(used + need > KB_WEEKLY_TOKENS){
+  if(!kbIsAdmin() && used + need > weeklyAllowance){
     showToast(`⚠️ トークンが足りません（必要${need}／残り${Math.max(0, KB_WEEKLY_TOKENS - used)}）。${kbNextReset()}に復活します`);
     return;
   }
@@ -1325,7 +1386,7 @@ window.kbReserve = async function(){
   const bookingId = "b" + Date.now() + Math.random().toString(36).slice(2, 7);
 
   // 念のため、送信直前にも3コマ以上の連続がないか確認
-  if(kbConsecutiveRunTooLong(slots)){
+  if(!kbIsAdmin() && kbConsecutiveRunTooLong(slots)){
     showToast("⚠️ 連続予約は最大2コマまでです");
     return;
   }
@@ -1387,7 +1448,7 @@ window.kbReserve = async function(){
     kbLogSlots("kickboard", date, port, vehicle, slots, name);
 
     kbSelected = { vehicle: null, slots: [] };
-    showToast(`✅ 予約しました（今週の残りトークン ${KB_WEEKLY_TOKENS - used - need}）`);
+    showToast(kbLanguage === "en" ? "Reservation Complete" : (kbIsAdmin() ? "予約しました" : `予約しました（今週の残りトークン ${weeklyAllowance - used - need}）`));
   }catch(error){
     console.error(error);
 
@@ -1415,6 +1476,12 @@ window.kbCancelBooking = async function(bookingId){
     return;
   }
 
+  if(kbIsAdmin()) {
+    if(!confirm(`${b.date}\n${kbTimesText(b.slots)}\n${b.port} ${b.vehicle} reservation?`)) return;
+    try { await Promise.all(b.docIds.map(id => deleteDoc(doc(db, "kickboardReservations", id)))); kbLogSlots("kickboard_cancel", b.date, b.port, b.vehicle, b.slots, b.name); showToast(kbLanguage === "en" ? "Cancellation Complete" : "予約を取り消しました"); } catch(error) { console.error(error); showToast("取り消しに失敗しました"); }
+    return;
+  }
+
   await kbLoadCancellationUsage();
   const now = Date.now();
   const isLate = now > kbSlotToDate(b.date, b.start).getTime() - 30 * 60 * 1000;
@@ -1423,14 +1490,16 @@ window.kbCancelBooking = async function(bookingId){
   const slotCount = b.slots.length;
   const expectedFirst = !kbCancellationUsage || Number(kbCancellationUsage.cancellationCount || 0) === 0;
   const expectedRefund = expectedFirst && !isLate;
-  const expectedPenalty = !expectedFirst && isLate ? slotCount : 0;
-  const detail = expectedRefund
-    ? `今週1回目のキャンセルのため${slotCount}トークン返却されます。`
-    : expectedFirst
-      ? "今週1回目の無料キャンセルです。トークン返却・違約金はありません。"
-      : `トークン返却はありません。${expectedPenalty ? `違約金として${expectedPenalty}トークンを消費します。` : ""}`;
+  const expectedPenalty = isLate ? slotCount * 2 : 0;
+  const detail = kbLanguage === "en"
+    ? (expectedRefund
+        ? "Since this is your first cancellation this week, your tokens will be refunded."
+        : "No tokens will be refunded. Instead, tokens will be deducted from your next week's allocation as a penalty.")
+    : (expectedRefund
+        ? `今週1回目のキャンセルのため${slotCount}トークン返却されます。`
+        : `トークン返却はありません。${expectedPenalty ? `違約金として次週復活分から${expectedPenalty}トークン差し引かれます。` : ""}`);
 
-  if(!confirm(`${b.date}\n${kbTimesText(b.slots)}\n${b.port} ${b.vehicle} の予約を取り消しますか？\n\n${detail}`)){
+  if(!confirm(`${b.date}\n${kbTimesText(b.slots)}\n${b.port} ${b.vehicle} reservation?\n\n${detail}`)){
     return;
   }
 
@@ -1451,7 +1520,7 @@ window.kbCancelBooking = async function(bookingId){
       cancelCount = Number(ledger.cancellationCount || 0) + 1;
       const isWeeklyFreeCancellation = cancelCount === 1;
       refundTokens = isWeeklyFreeCancellation && !isLate ? slotCount : 0;
-      penaltyTokens = !isWeeklyFreeCancellation && isLate ? slotCount : 0;
+      penaltyTokens = isLate ? slotCount * 2 : 0;
 
       bookingRefs.forEach((ref, i) => {
         if(bookingSnaps[i].exists()) tx.delete(ref);
@@ -1472,12 +1541,14 @@ window.kbCancelBooking = async function(bookingId){
     kbLogSlots("kickboard_cancel", b.date, b.port, b.vehicle, b.slots, b.name);
     await kbLoadCancellationUsage();
 
-    if(cancelCount === 1 && refundTokens > 0){
+    if(kbLanguage === "en"){
+      showToast("Cancellation Complete");
+    }else if(cancelCount === 1 && refundTokens > 0){
       showToast(`🗑️ 予約を取り消しました（${refundTokens}トークン返却）`);
     }else if(cancelCount === 1 && isLate){
-      showToast("🗑️ 予約を取り消しました（今週の無料キャンセル適用・返却なし）");
+      showToast(`予約を取り消しました（返却なし・次週復活分から${penaltyTokens}トークン差し引き）`);
     }else if(penaltyTokens > 0){
-      showToast(`🗑️ 予約を取り消しました（返却なし・違約金${penaltyTokens}トークン）`);
+      showToast(`予約を取り消しました（次週復活分から${penaltyTokens}トークン差し引き）`);
     }else{
       showToast("🗑️ 予約を取り消しました（トークン返却なし）");
     }
@@ -1588,4 +1659,6 @@ createRoom("teacherRoomMap");
 startTimerIfNeeded();
 startFirestoreListener();
 kbInit();
+if(localStorage.getItem("kbTheme") === "dark") document.body.classList.add("kb-dark");
+kbApplyLanguage();
 startKickboardListener();
