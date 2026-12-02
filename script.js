@@ -106,7 +106,7 @@ window.showTeacher = function(){
       return;
     }
 
-    if(password !== "250829"){
+    if(password !== "c3b4e3c7-ad6e-4b80-9aec-fbccbb39c963"){
       alert("パスワードが違います");
       return;
     }
@@ -771,7 +771,7 @@ const KB_MAX_SLOTS = 4;                       // 1回の予約で選べる最大
 const KB_MAX_CONSECUTIVE_SLOTS = 2;            // 一般利用者の連続予約上限
 const KB_WEEKLY_TOKENS = 10;                  // 1週間のトークン数（1マス＝1トークン）
 const KB_USER_MAX_DAYS = 2;                   // 一般利用者が予約できる先の日数（今日＋2日後まで）
-const KB_ADMIN_PASSWORD = "250829";           // 管理者パスワード（教員用と同じ）
+const KB_ADMIN_PASSWORD = "c3b4e3c7-ad6e-4b80-9aec-fbccbb39c963";           // 管理者パスワード（教員用と同じ）
 
 // true：他の人の予約の前後1マスも空ける／false：自分の予約の前後だけ空ける
 const KB_GAP_APPLIES_TO_OTHERS = true;
