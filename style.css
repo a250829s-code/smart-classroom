@@ -1047,13 +1047,9 @@ textarea:focus{
 .kb-tools { display:flex; align-items:center; gap:8px; }
 .kb-tool-btn { width:40px; height:40px; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:19px; cursor:pointer; }
 .kb-tool-btn:hover { border-color:var(--primary); }
-.kb-dark { --bg:#111827; --surface:#1f2937; --primary:#60a5fa; --primary-light:#26364d; --primary-dark:#3b82f6; --text:#f3f4f6; --text-muted:#c0cad8; --border:#4b5563; --hot-light:#452b30; --cold-light:#183747; --comfort-light:#183b2c; background:#111827; color:var(--text); }
-.kb-dark #kickboardPage .inner-header, .kb-dark #kickboardPage .card { background:var(--surface); color:var(--text); }
-.kb-dark #kickboardPage .kb-tool-btn, .kb-dark #kickboardPage input, .kb-dark #kickboardPage select { background:#111827; color:var(--text); border-color:var(--border); }
-.kb-dark #kickboardPage .kb-cell { color:var(--text); }
-.kb-dark #kickboardPage .kb-cell.free { background:#263b32; }
-.kb-dark #kickboardPage .kb-cell.taken, .kb-dark #kickboardPage .kb-cell.mine { color:#fff; }
-.kb-dark #kickboardPage .kb-notice { background:#3d3320; color:#f9e7bd; }
 #kickboardPage .inner-header { background:var(--surface); }
 /* Use square geometry throughout the application. */
 *, *::before, *::after { border-radius: 0 !important; }
+
+.kb-allday-row{ display:flex; align-items:center; justify-content:flex-end; gap:8px; margin-top:8px; width:100%; }
+.kb-allday-row select{ width:auto; flex:0 0 auto; }
