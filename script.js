@@ -709,7 +709,7 @@ function kbLogSlots(type, date, port, vehicle, slots, name){
 
 
 
-// ----- Theme / language -----
+// ----- Language -----
 const KB_TRANSLATIONS = {
   en: {
     title:"Electric Kick Scooter Reservations", portDateTime:"Port, Date, Time Slot", port:"Port", date:"Date",
@@ -720,10 +720,6 @@ const KB_TRANSLATIONS = {
     precautions:"Precautions Before Use<br>Must be 16 years of age or older.<br>Please wear a helmet.<br>Please follow the rules for riding on sidewalks and within the premises.<br>Never ride while under the influence of alcohol.",
     return:"Return to System List", token:"Token of the Week", selectFrame:"Select a frame", reserve:"Reserve", complete:"Complete", admin:"Administrator"
   }
-};
-window.kbToggleTheme = function(){
-  const dark = document.body.classList.toggle("kb-dark");
-  localStorage.setItem("kbTheme", dark ? "dark" : "light");
 };
 window.kbToggleLanguage = function(){
   kbLanguage = kbLanguage === "ja" ? "en" : "ja";
@@ -844,6 +840,12 @@ function kbRenderAdmin(){
     row.innerHTML = `
       <span class="kb-admin-on" data-i18n="adminMode">管理者モード（日付の制限なし）</span>
       <button class="kb-admin-btn" onclick="kbAdminLogout()">解除</button>
+      <div class="kb-allday-row">
+        <select id="kbAllDayVehicle" class="kb-input">
+          ${KB_VEHICLES.map(v => `<option value="${v}">${v}</option>`).join("")}
+        </select>
+        <button class="kb-admin-btn" onclick="kbReserveAllDay()">${kbLanguage === "en" ? "Block entire day" : "丸一日予約"}</button>
+      </div>
     `;
   }else{
     row.innerHTML = `<button class="kb-admin-btn" onclick="kbAdminLogin()">${kbLanguage === "en" ? "Administrator" : "管理者"}</button>`;
@@ -1463,6 +1465,99 @@ window.kbReserve = async function(){
 };
 
 
+// ----- 管理者：丸一日予約 -----
+// 選んだ日付の空いている全マス（過ぎた時間帯・予約済みは除く）を、1つの予約としてまとめて押さえる。
+// 管理者専用のため、トークン消費・連続上限・1マス空けのルールは適用しない。
+window.kbReserveAllDay = async function(){
+  if(!kbIsAdmin()){
+    showToast("⚠️ 管理者のみ利用できます");
+    return;
+  }
+
+  const port = document.getElementById("kbPort").value;
+  const date = document.getElementById("kbDate").value;
+  const choice = document.getElementById("kbAllDayVehicle").value;
+  const name = document.getElementById("kbName").value.trim() || "管理者";
+
+  if(!port || !date){
+    showToast("⚠️ ポートと日付を選択してください");
+    return;
+  }
+
+  if(!KB_VEHICLES.includes(choice)){
+    showToast("⚠️ 車両を選択してください");
+    return;
+  }
+
+  const vehicles = [choice];
+  const label = choice;
+
+  if(!confirm(`${date}\n${label}を丸一日（${kbSlotLabel(KB_START_SLOT)}〜${kbSlotLabel(KB_END_SLOT)}）予約しますか？\n（空いている枠のみ押さえます）`)){
+    return;
+  }
+
+  try{
+    const done = await runTransaction(db, async function(tx){
+      const targets = [];
+
+      for(const vehicle of vehicles){
+        for(let s = KB_START_SLOT; s < KB_END_SLOT; s++){
+          if(kbIsPast(date, s)){
+            continue;
+          }
+
+          const ref = doc(db, "kickboardReservations", kbDocId(date, vehicle, s));
+          const snap = await tx.get(ref);
+
+          if(!snap.exists()){
+            targets.push({ ref, vehicle, slot: s });
+          }
+        }
+      }
+
+      const ids = {};
+
+      targets.forEach(t => {
+        if(!ids[t.vehicle]){
+          ids[t.vehicle] = "b" + Date.now() + Math.random().toString(36).slice(2, 7);
+        }
+
+        tx.set(t.ref, {
+          sessionId: SESSION_ID,
+          bookingId: ids[t.vehicle],
+          port: port,
+          date: date,
+          vehicle: t.vehicle,
+          slot: t.slot,
+          name: name,
+          userId: userId,
+          completed: false,
+          createdAt: serverTimestamp()
+        });
+      });
+
+      return targets;
+    });
+
+    if(done.length === 0){
+      showToast("⚠️ 予約できる空き枠がありませんでした");
+      return;
+    }
+
+    vehicles.forEach(v => {
+      const slots = done.filter(t => t.vehicle === v).map(t => t.slot);
+      if(slots.length) kbLogSlots("kickboard", date, port, v, slots, name);
+    });
+
+    kbSelected = { vehicle: null, slots: [] };
+    showToast(`丸一日予約しました（${done.length}マス）`);
+  }catch(error){
+    console.error(error);
+    showToast("⚠️ 丸一日予約に失敗しました");
+  }
+};
+
+
 // ----- 取り消し -----
 window.kbCancelBooking = async function(bookingId){
   const b = kbMyBookings().find(x => x.id === bookingId);
@@ -1659,6 +1754,5 @@ createRoom("teacherRoomMap");
 startTimerIfNeeded();
 startFirestoreListener();
 kbInit();
-if(localStorage.getItem("kbTheme") === "dark") document.body.classList.add("kb-dark");
 kbApplyLanguage();
 startKickboardListener();
